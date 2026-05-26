@@ -1,37 +1,146 @@
-# High level steps for project
+# Project Plan (Enriched)
 
-Part 1: Plan
+This document expands the original high-level plan into explicit substeps, checklists, tests and success criteria for each part of the MVP.
 
-Enrich this document to plan out each of these parts in detail, with substeps listed out as a checklist to be checked off by the agent, and with tests and success critieria for each. Also create an AGENTS.md file inside the frontend directory that describes the existing code there. Ensure the user checks and approves the plan.
+## Part 1: Plan — Goal
+Produce a detailed implementation plan for Parts 2–10, include per-part checklists, tests, and success criteria. Create `frontend/AGENTS.md` describing the existing frontend code. Obtain user sign-off before implementing code changes beyond scaffolding.
 
-Part 2: Scaffolding
+Checklist
+- [ ] Expand each Part below into executable substeps (this file)
+- [ ] Create `frontend/AGENTS.md` describing current frontend structure and run instructions
+- [ ] Add acceptance tests and success criteria for each Part
+- [ ] Get user review and explicit sign-off on this plan
 
-Set up the Docker infrastructure, the backend in backend/ with FastAPI, and write the start and stop scripts in the scripts/ directory. This should serve example static HTML to confirm that a 'hello world' example works running locally and also make an API call.
+Success criteria
+- The plan contains clear substeps for each Part with expected tests and artifacts.
+- The `frontend/AGENTS.md` accurately documents the frontend files to allow backend and Docker work to proceed with minimal surprises.
+- User confirms the plan and gives permission to proceed to Part 2.
 
-Part 3: Add in Frontend
+## Part 2: Scaffolding — Goal
+Create a minimal FastAPI backend, Dockerfile(s), and start/stop scripts that verify static asset serving and a simple API endpoint.
 
-Now update so that the frontend is statically built and served, so that the app has the demo Kanban board displayed at /. Comprehensive unit and integration tests.
+Substeps
+- [ ] Create `backend/` FastAPI app with a health route (`GET /health`) and a sample route (`GET /hello`) returning static HTML.
+- [ ] Add a `Dockerfile` for the backend and a `docker-compose.yml` (optional) to run backend and frontend together.
+- [ ] Add `scripts/start.*` and `scripts/stop.*` for Windows and Unix to build and run the container(s).
+- [ ] Ensure the container reads `.env` from repo root for `OPENROUTER_API_KEY` (no key embedded in repo).
 
-Part 4: Add in a fake user sign in experience
+Basic tests & success criteria
+- Health endpoint returns 200 with JSON `{"status":"ok"}`.
+- `GET /hello` returns `Hello, world` HTML and is reachable from inside container and host via mapped port.
+- Start/stop scripts run without interactive prompts and exit with zero status.
 
-Now update so that on first hitting /, you need to log in with dummy credentials ("user", "password") in order to see the Kanban, and you can log out. Comprehensive tests.
+## Part 3: Add in Frontend — Goal
+Integrate the existing Next.js frontend so it can be run and tested during development. For MVP we will run Next.js separately in the container and proxy to it.
 
-Part 5: Database modeling
+Substeps
+- [ ] Confirm `frontend/package.json` scripts: `dev`, `build`, `start`.
+- [ ] Add developer README for running the frontend locally (dev mode).
+- [ ] Verify the demo Kanban board loads at `/` when frontend is running.
 
-Now propose a database schema for the Kanban, saving it as JSON. Document the database approach in docs/ and get user sign off.
+Tests & success criteria
+- `npm run dev` launches without missing-dependency errors.
+- The Kanban UI loads in browser and unit tests in `frontend` run (if present) via `npm test` or `vitest`.
 
-Part 6: Backend
+## Part 4: Fake user sign-in — Goal
+Add a simple auth layer requiring the hardcoded credentials (`user`/`password`) before showing the Kanban.
 
-Now add API routes to allow the backend to read and change the Kanban for a given user; test this thoroughly with backend unit tests. The database should be created if it doesn't exist.
+Substeps
+- [ ] Implement a login flow in frontend that POSTs to backend `/login` (backend returns a session cookie or in-memory token).
+- [ ] Backend implements `/login` that validates `user`/`password` and returns 200 with a token or sets a cookie.
+- [ ] Frontend stores session and blocks access to Kanban when not logged in.
+- [ ] Add logout route to clear session.
 
-Part 7: Frontend + Backend
+Tests & success criteria
+- Login with `user`/`password` succeeds and displays Kanban.
+- Bad credentials show an error and do not reveal the Kanban.
+- Session persists for the duration of the browser session.
 
-Now have the frontend actually use the backend API, so that the app is a proper persistent Kanban board. Test very throughly.
+## Part 5: Database modeling — Goal
+Design a normalized SQLite schema for `boards`, `columns`, and `cards` that supports a single board per user and efficient updates.
 
-Part 8: AI connectivity
+Proposed schema (normalized)
+- `users` (id, username, password_hash)
+- `boards` (id, user_id, title, created_at)
+- `columns` (id, board_id, title, position)
+- `cards` (id, column_id, title, description, position, metadata JSON, created_at, updated_at)
 
-Now allow the backend to make an AI call via OpenRouter. Test connectivity with a simple "2+2" test and ensure the AI call is working.
+Substeps
+- [ ] Finalize schema and create SQL migration or creation script executed at backend startup if DB missing.
+- [ ] Provide a minimal `db_init` routine that creates tables and an example seed for the single user.
 
-Part 9: Now extend the backend call so that it always calls the AI with the JSON of the Kanban board, plus the user's question (and conversation history). The AI should respond with Structured Outputs that includes the response to the user and optionaly an update to the Kanban. Test thoroughly.
+Tests & success criteria
+- DB file created if missing and contains tables above.
+- Creating, updating, and deleting columns/cards works via backend unit tests.
 
-Part 10: Now add a beautiful sidebar widget to the UI supporting full AI chat, and allowing the LLM (as it determines) to update the Kanban based on its Structured Outputs. If the AI updates the Kanban, then the UI should refresh automatically.
+## Part 6: Backend API — Goal
+Expose CRUD API routes for boards/columns/cards and user login. Implement simple authorization checks for the hardcoded user.
+
+Essential routes
+- `POST /login` — validate credentials
+- `GET /board` — return board + columns + cards for authenticated user
+- `POST /columns` — create column
+- `PUT /columns/:id` — update column (title/position)
+- `POST /cards` — create card
+- `PUT /cards/:id` — update card
+- `DELETE /cards/:id` — delete card
+
+Substeps
+- [ ] Implement routes using FastAPI and pydantic models.
+- [ ] Add unit tests for route behavior using `pytest` and `httpx` test client.
+
+Tests & success criteria
+- API routes return expected status codes and JSON payloads for valid and invalid inputs.
+- Backend unit tests run via `pytest` and pass locally.
+
+## Part 7: Frontend + Backend Integration — Goal
+Have the frontend call backend APIs for persistence and state changes.
+
+Substeps
+- [ ] Replace local-only state updates in the frontend with calls to backend endpoints.
+- [ ] Implement optimistic UI updates where appropriate and refresh state on success.
+- [ ] Add integration tests (playwright or similar) to verify end-to-end flows: login -> view board -> move card -> persist change.
+
+Tests & success criteria
+- End-to-end flow completes in CI/dev: card moved in UI is persisted in DB and visible after page refresh.
+
+## Part 8: AI connectivity — Goal
+Verify backend can call OpenRouter using `OPENROUTER_API_KEY` from `.env` and receive responses.
+
+Substeps
+- [ ] Add a lightweight OpenRouter client to backend that wraps an HTTP POST to the API.
+- [ ] Add a test endpoint `POST /ai/test` that sends a trivial prompt like "What is 2+2?" and returns the model's reply.
+
+Tests & success criteria
+- `POST /ai/test` returns a JSON object containing the model reply and status 200.
+- The backend logs API errors clearly but does not crash if the key is missing (returns 502 or 503).
+
+## Part 9: Structured AI integration — Goal
+Send the current Kanban JSON plus the user's question (and conversation history) to the model and parse Structured Outputs that may include Kanban updates.
+
+Substeps
+- [ ] Define a strict JSON schema for AI Structured Outputs: { response: string, updates?: [{ action, card, column, details }] }
+- [ ] Implement backend route `POST /ai/assist` which sends board + convo to model and validates the structured response.
+- [ ] If the response contains updates, apply them transactionally to the DB and return the updated board.
+
+Tests & success criteria
+- Structured AI responses are validated and applied correctly in unit tests.
+- Malformed responses are rejected and return a safe error to the frontend.
+
+## Part 10: UI Chat Widget — Goal
+Add an AI chat sidebar allowing users to converse with the model and (optionally) accept Kanban updates suggested by the model.
+
+Substeps
+- [ ] Implement a collapsible chat sidebar in the frontend UI.
+- [ ] Chat messages are sent to `POST /ai/assist` and responses displayed in the sidebar.
+- [ ] If the model suggests board updates, present a confirmation UI before applying them.
+
+Tests & success criteria
+- Chat messages and responses flow correctly end-to-end.
+- Suggested updates are shown with a preview and only applied after user confirmation.
+
+---
+
+Next actions
+- Implement Part 2 scaffolding after user approves this enriched plan.
+- I will produce `frontend/AGENTS.md` (created alongside this plan) documenting the frontend; review it and confirm accuracy.
